@@ -1,9 +1,11 @@
-import { components, type Comp } from './header.ts';
+import { classifyAccidental, components } from './symbols.ts';
 import type { Binary } from './image.ts';
 import type { Notehead } from './notes.ts';
 import type { Staff } from './staves.ts';
 
-export type Alter = -1 | 0 | 1;
+import type { Alter } from './symbols.ts';
+
+export type { Alter };
 
 export interface Accidental {
 	staff: number;
@@ -14,11 +16,6 @@ export interface Accidental {
 	alter: Alter;
 }
 
-interface Stroke {
-	x: number;
-	top: number;
-	bottom: number;
-}
 
 /**
  * Reads accidentals written in the bars and applies them the way a player does: an accidental
@@ -42,8 +39,8 @@ export function applyAccidentals(
 		const top = staff.lines[0];
 		const bottom = staff.lines[4];
 		const mine = notes.filter((n) => n.staff === si);
-		for (const c of components(clean, staff.start, top - 3 * d, staff.x1, bottom + 3 * d)) {
-			const kind = classify(c, clean.width, d);
+		for (const c of components(clean, bin, staff.start, top - 3 * d, staff.x1, bottom + 3 * d)) {
+			const kind = classifyAccidental(c, clean.width, d);
 			if (kind === null) continue;
 			// A sign can't be mistaken for anything with a head on a stem, so heads found inside
 			// one were misreads of the sign itself.
@@ -94,83 +91,6 @@ export function applyAccidentals(
 	});
 
 	return { notes: kept, accidentals };
-}
-
-/**
- * Sharp: two long vertical strokes. Natural: two strokes, the left reaching the top and the
- * right reaching the bottom. Flat: one stroke on the left with a bowl at its foot.
- */
-function classify(c: Comp, width: number, d: number): Alter | null {
-	const w = c.x1 - c.x0 + 1;
-	const h = c.y1 - c.y0 + 1;
-	if (h < 1.5 * d || h > 3.6 * d || w < 0.35 * d || w > 1.5 * d) return null;
-
-	// Pixel mask of the component in its bounding box.
-	const mask = new Uint8Array(w * h);
-	for (const p of c.pixels) {
-		const x = p % width;
-		const y = (p - x) / width;
-		mask[(y - c.y0) * w + (x - c.x0)] = 1;
-	}
-
-	// Longest vertical run per column, grouped into thin strokes.
-	const runs: { top: number; bottom: number }[] = [];
-	for (let x = 0; x < w; x++) {
-		let best = { top: 0, bottom: -1 };
-		let start = -1;
-		for (let y = 0; y <= h; y++) {
-			if (y < h && mask[y * w + x]) {
-				if (start < 0) start = y;
-			} else if (start >= 0) {
-				if (y - 1 - start > best.bottom - best.top) best = { top: start, bottom: y - 1 };
-				start = -1;
-			}
-		}
-		runs.push(best);
-	}
-	const strokes: Stroke[] = [];
-	for (let x = 0; x < w; ) {
-		if (runs[x].bottom - runs[x].top + 1 < 0.55 * h) {
-			x++;
-			continue;
-		}
-		let end = x;
-		while (end + 1 < w && runs[end + 1].bottom - runs[end + 1].top + 1 >= 0.55 * h) end++;
-		if (end - x + 1 <= Math.max(2, 0.3 * d)) {
-			const longest = runs.slice(x, end + 1).reduce((a, b) => (b.bottom - b.top > a.bottom - a.top ? b : a));
-			strokes.push({ x: (x + end) / 2, ...longest });
-		}
-		x = end + 1;
-	}
-
-	if (strokes.length === 2) {
-		const [l, r] = strokes;
-		if (r.x - l.x < 0.25 * d) return null;
-		const leftHigh = l.top < 0.15 * h && l.bottom < h - 0.15 * h;
-		const rightLow = r.bottom > h - 1 - 0.15 * h && r.top > 0.15 * h;
-		return leftHigh && rightLow ? 0 : 1;
-	}
-
-	if (strokes.length === 1) {
-		const s = strokes[0];
-		if (s.x > 0.35 * w || s.bottom - s.top + 1 < 0.8 * h) return null;
-		// Ink to the right of the stem: a bowl in the lower part, nothing much in the upper part.
-		const fill = (y0: number, y1: number) => {
-			let ink = 0;
-			let all = 0;
-			for (let y = Math.floor(y0); y < y1; y++) {
-				for (let x = Math.ceil(s.x + 0.15 * d); x < w; x++) {
-					ink += mask[y * w + x];
-					all++;
-				}
-			}
-			return all ? ink / all : 0;
-		};
-		const upper = fill(0, h * 0.45);
-		const lower = fill(h * 0.6, h);
-		return lower > 0.25 && upper < 0.1 && w >= 0.55 * d ? -1 : null;
-	}
-	return null;
 }
 
 /**

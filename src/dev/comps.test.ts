@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 import { it } from 'vitest';
-import { components, removeStaffLines } from '../lib/omr/header.ts';
+import { components, removeStaffLines } from '../lib/omr/symbols.ts';
 import { binarize, grayFromRGBA } from '../lib/omr/image.ts';
 import { findStaves } from '../lib/omr/staves.ts';
 it('comps', () => {
@@ -21,6 +21,6 @@ it('comps', () => {
 			for (let xx = x - 3 * d; xx < x + 3 * d; xx += 1) row += clean.data[Math.round(yy) * W + Math.round(xx)] ? '#' : bin.data[Math.round(yy) * W + Math.round(xx)] ? '-' : '.';
 			console.log(row);
 		}
-	for (const c of components(clean, x - 3 * d, y - 3 * d, x + 3 * d, y + 3 * d))
+	for (const c of components(clean, bin, x - 3 * d, y - 3 * d, x + 3 * d, y + 3 * d))
 		if (c.area > 10) console.log('comp', c.x0, c.y0, 'w', ((c.x1 - c.x0 + 1) / d).toFixed(2), 'h', ((c.y1 - c.y0 + 1) / d).toFixed(2), 'area', c.area);
 });

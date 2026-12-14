@@ -78,6 +78,36 @@ const PIECES = {
 			}
 		])
 	},
+	// Like a typical pop piano arrangement: two sharps, 4/4, stacked half- and whole-note chords
+	// in the right hand over a walking bass with ledger lines.
+	'hollow-chords': {
+		width: 2400,
+		key: 2,
+		mei: mei('2s', [
+			{
+				clef: 'G',
+				measures: [
+					'[e4 g4 b4]:2 [a4 c5 e5]:2',
+					'[a4 c5 e5 g5]:2 [b4 d5 f5]:2',
+					'[g4 b4 d5]:1',
+					'[d4 f4 a4 c5]:2 [e4 g4 b4]:2',
+					'[a3 c4 e4]:2 [g4 b4 d5 f5]:2',
+					'[a4 c5 e5]:1'
+				]
+			},
+			{
+				clef: 'F',
+				measures: [
+					'e2:4 f2:4 g2:4 b2:4',
+					'a2:4 g2:4 d2:2',
+					'e2:4 f2:4 g2:4 b2:4',
+					'a2:4 g2:4 d2:2',
+					'[b1 b2]:2 [e2 e3]:2',
+					'[g1 g2]:1'
+				]
+			}
+		])
+	},
 	'dense-eighths': {
 		width: 1800,
 		key: -2,

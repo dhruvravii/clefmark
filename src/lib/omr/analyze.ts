@@ -1,5 +1,6 @@
 import { applyAccidentals, type Accidental } from './accidentals.ts';
-import { readHeader, removeStaffLines } from './header.ts';
+import { readHeader } from './header.ts';
+import { removeStaffLines } from './symbols.ts';
 import { binarize, estimateSkew, fillSmallHoles, rotate, upscale, type Gray } from './image.ts';
 import { findNoteheads, type Notehead } from './notes.ts';
 import { findStaves, guessClef, type Staff } from './staves.ts';
@@ -48,7 +49,7 @@ export function analyze(input: Gray): Analysis {
 
 	const clean = removeStaffLines(bin, found);
 	const staves: Staff[] = found.map((s) => {
-		const header = readHeader(clean, s);
+		const header = readHeader(clean, bin, s);
 		return { ...s, clef: guessClef(bin, s), start: header.end, key: header.key };
 	});
 

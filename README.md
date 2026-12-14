@@ -2,6 +2,8 @@
 
 Learn to read sheet music. Open a photo, screenshot or PDF of printed music, then flip between the plain notes and **labels** showing each note's name (C, D, E… or Do Re Mi), coloured by letter. Quiz mode hides the labels until you tap a note to check yourself.
 
+Scores you open are kept on the device (IndexedDB) in a **Scores** list, each remembering its page and any key you set by hand, so you can switch between pieces without uploading again. A **key signature guide** (tap the key in the status bar) explains the current piece's key and shows every key signature.
+
 Everything runs in the browser (no server, works offline). Installable on iPhone via Share → Add to Home Screen.
 
 ## How it reads the music

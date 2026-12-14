@@ -10,12 +10,10 @@ export interface Settings {
 	guides: boolean;
 	/** Labels hidden until tapped. */
 	quiz: boolean;
-	/** null = use the key signature read from the page. */
-	key: number | null;
 }
 
 const KEY = 'clefmark-settings';
-const DEFAULTS: Settings = { labels: 'letter', colours: true, guides: false, quiz: false, key: null };
+const DEFAULTS: Settings = { labels: 'letter', colours: true, guides: false, quiz: false };
 
 export const settings: Settings = $state(load(KEY, DEFAULTS));
 

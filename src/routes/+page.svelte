@@ -1,13 +1,25 @@
 <script lang="ts">
 	import { asset } from '$app/paths';
 	import { onMount } from 'svelte';
+	import KeyGuide from '#lib/components/KeyGuide.svelte';
+	import Library from '#lib/components/Library.svelte';
 	import ScoreView from '#lib/components/ScoreView.svelte';
+	import Sheet from '#lib/components/Sheet.svelte';
 	import { openFile, type PageSource } from '#lib/load.ts';
 	import type { Analysis } from '#lib/omr/analyze.ts';
 	import { analyzeInWorker } from '#lib/omr/client.ts';
 	import { KEYS, type Clef } from '#lib/omr/pitch.ts';
 	import { persistSettings, settings } from '#lib/settings.svelte.ts';
-	import { loadLastFile, saveLastFile } from '#lib/storage.ts';
+	import {
+		addScore,
+		deleteScore,
+		getScore,
+		lastScoreId,
+		listScores,
+		touchScore,
+		updateScore,
+		type ScoreInfo
+	} from '#lib/storage.ts';
 
 	let fileName = $state('');
 	let source: PageSource | null = null;
@@ -18,20 +30,29 @@
 	let busy = $state('');
 	let error = $state('');
 	let labelled = $state(false);
-	let showSettings = $state(false);
+	let sheet = $state<'settings' | 'scores' | 'keys' | null>(null);
+	let scores = $state<ScoreInfo[]>([]);
+	/** Library id of the open score (null for the built-in sample). */
+	let currentId = $state<string | null>(null);
+	/** Key signature chosen by hand for this score; null = use the detected one. */
+	let keyOverride = $state<number | null>(null);
 	let view: ScoreView | undefined = $state();
 	let fileInput: HTMLInputElement;
 	/** Analyses per page, so flipping back and forth is instant. */
 	const cache = new Map<number, Analysis>();
 
-	const key = $derived(settings.key ?? analysis?.key ?? 0);
+	const key = $derived(keyOverride ?? analysis?.key ?? 0);
 	const keyLabel = $derived(KEYS.find((k) => k.value === key)?.label ?? '');
 
-	/** The open file, kept so the current page can be remembered with it. */
-	let currentFile: Blob | null = null;
+	async function refreshScores() {
+		scores = await listScores();
+	}
 
-	async function open(file: Blob, name: string, startPage = 0) {
-		currentFile = file;
+	async function open(file: Blob, name: string, opts: { id?: string | null; page?: number; key?: number | null } = {}) {
+		sheet = null;
+		currentId = opts.id ?? null;
+		keyOverride = opts.key ?? null;
+		labelled = false;
 		error = '';
 		busy = 'Opening…';
 		cache.clear();
@@ -39,8 +60,8 @@
 			source = await openFile(file, name);
 			fileName = name;
 			pageCount = source.count;
-			await showPage(Math.min(startPage, source.count - 1));
-			saveLastFile({ name, blob: file, page });
+			await showPage(Math.min(opts.page ?? 0, source.count - 1));
+			if (currentId) touchScore(currentId).then(refreshScores);
 		} catch (e) {
 			console.error(e);
 			error = `Couldn't open that file. ${e instanceof Error ? e.message : ''}`;
@@ -66,15 +87,50 @@
 
 	function goTo(i: number) {
 		if (!source || i < 0 || i >= pageCount || busy) return;
-		showPage(i).then(() => currentFile && saveLastFile({ name: fileName, blob: currentFile, page: i }));
+		showPage(i).then(() => {
+			if (currentId) updateScore(currentId, { page: i }).then(refreshScores);
+		});
 	}
 
-	function onpick(e: Event) {
-		const file = (e.currentTarget as HTMLInputElement).files?.[0];
+	async function onpick(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
 		if (!file) return;
-		labelled = false;
-		open(file, file.name);
-		(e.currentTarget as HTMLInputElement).value = '';
+		const id = await addScore(file.name, file);
+		await open(file, file.name, { id });
+	}
+
+	async function openScore(id: string) {
+		if (id === currentId) {
+			sheet = null;
+			return;
+		}
+		const s = await getScore(id);
+		if (s) await open(s.blob, s.name, { id, page: s.page, key: s.key });
+	}
+
+	async function renameScore(id: string, name: string) {
+		await updateScore(id, { name });
+		if (id === currentId) fileName = name;
+		await refreshScores();
+	}
+
+	async function removeScore(id: string) {
+		await deleteScore(id);
+		if (id === currentId) {
+			currentId = null;
+			source = null;
+			analysis = null;
+			fileName = '';
+			pageCount = 0;
+		}
+		await refreshScores();
+	}
+
+	function setKey(value: number | null) {
+		keyOverride = value;
+		if (currentId) updateScore(currentId, { key: value });
 	}
 
 	async function trySample() {
@@ -97,8 +153,9 @@
 	}
 
 	onMount(async () => {
-		const last = await loadLastFile();
-		if (last && !source) await open(last.blob, last.name, last.page);
+		await refreshScores();
+		const id = lastScoreId();
+		if (id && scores.some((s) => s.id === id) && !source) await openScore(id);
 	});
 
 	$effect(() => {
@@ -130,7 +187,7 @@
 				<button class="icon" onclick={() => goTo(page + 1)} disabled={page === pageCount - 1 || !!busy} aria-label="Next page">›</button>
 			</div>
 		{/if}
-		<button class="btn" onclick={() => fileInput.click()}>Open</button>
+		<button class="btn" onclick={() => (sheet = 'scores')}>Scores</button>
 	</header>
 
 	<main>
@@ -153,6 +210,12 @@
 				<button class="btn big" onclick={() => fileInput.click()}>Open sheet music</button>
 				<button class="btn ghost" onclick={trySample}>Try a sample</button>
 				<p class="hint">Works best with printed music photographed straight on, in good light.</p>
+				{#if scores.length}
+					<div class="recent">
+						<h2>Your scores</h2>
+						<Library {scores} {currentId} onopen={openScore} onadd={() => fileInput.click()} onrename={renameScore} ondelete={removeScore} />
+					</div>
+				{/if}
 			</div>
 		{/if}
 
@@ -171,7 +234,8 @@
 	{#if analysis}
 		<footer class="bottom">
 			<div class="status">
-				{analysis.notes.length} notes · {analysis.staves.length} staves · Key: {keyLabel}{settings.key === null ? ' (detected)' : ''}
+				{analysis.notes.length} notes · {analysis.staves.length} staves ·
+				<button class="link" onclick={() => (sheet = 'keys')}>Key: {keyLabel}{keyOverride === null ? ' (detected)' : ''} ›</button>
 			</div>
 			<div class="controls">
 				<div class="seg" role="tablist" aria-label="View">
@@ -186,20 +250,22 @@
 				<div class="spacer"></div>
 				<button class="icon" onclick={() => view?.zoomBy(1 / 1.4)} aria-label="Zoom out">−</button>
 				<button class="icon" onclick={() => view?.zoomBy(1.4)} aria-label="Zoom in">+</button>
-				<button class="icon" onclick={() => (showSettings = true)} aria-label="Settings">⚙︎</button>
+				<button class="icon" onclick={() => (sheet = 'settings')} aria-label="Settings">⚙︎</button>
 			</div>
 		</footer>
 	{/if}
 </div>
 
-{#if showSettings}
-	<div class="sheet-backdrop" role="presentation" onclick={() => (showSettings = false)}></div>
-	<div class="sheet" role="dialog" aria-modal="true" aria-label="Settings">
-		<div class="sheet-head">
-			<h2>Settings</h2>
-			<button class="btn small" onclick={() => (showSettings = false)}>Done</button>
-		</div>
-
+{#if sheet === 'scores'}
+	<Sheet title="Scores" onclose={() => (sheet = null)}>
+		<Library {scores} {currentId} onopen={openScore} onadd={() => fileInput.click()} onrename={renameScore} ondelete={removeScore} />
+	</Sheet>
+{:else if sheet === 'keys'}
+	<Sheet title="Key signatures" onclose={() => (sheet = null)}>
+		<KeyGuide current={analysis ? key : null} />
+	</Sheet>
+{:else if sheet === 'settings'}
+	<Sheet title="Settings" onclose={() => (sheet = null)}>
 		<label class="row">
 			<span>Label notes as</span>
 			<select bind:value={settings.labels}>
@@ -209,21 +275,23 @@
 			</select>
 		</label>
 
-		<label class="row">
-			<span>Key signature</span>
-			<select
-				value={settings.key === null ? 'auto' : String(settings.key)}
-				onchange={(e) => {
-					const v = e.currentTarget.value;
-					settings.key = v === 'auto' ? null : Number(v);
-				}}
-			>
-				<option value="auto">Auto{analysis ? ` (${KEYS.find((k) => k.value === analysis?.key)?.label})` : ''}</option>
-				{#each KEYS as k (k.value)}
-					<option value={String(k.value)}>{k.label}</option>
-				{/each}
-			</select>
-		</label>
+		{#if analysis}
+			<label class="row">
+				<span>Key signature<small>For this score</small></span>
+				<select
+					value={keyOverride === null ? 'auto' : String(keyOverride)}
+					onchange={(e) => {
+						const v = e.currentTarget.value;
+						setKey(v === 'auto' ? null : Number(v));
+					}}
+				>
+					<option value="auto">Auto ({KEYS.find((k) => k.value === analysis?.key)?.label})</option>
+					{#each KEYS as k (k.value)}
+						<option value={String(k.value)}>{k.label}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
 
 		<label class="row check">
 			<input type="checkbox" bind:checked={settings.colours} />
@@ -238,9 +306,14 @@
 			<span>Quiz mode<small>Labels start hidden. Name the note, then tap it to check.</small></span>
 		</label>
 
+		<button class="row link-row" onclick={() => (sheet = 'keys')}>
+			<span>Key signature guide<small>How to read the sharps and flats at the start of each line, with every key.</small></span>
+			<span aria-hidden="true">›</span>
+		</button>
+
 		<p class="hint">Wrong clef on a staff? In Labels view, tap the clef badge above it to switch between treble, bass and alto.</p>
 		<p class="hint">Sharps, flats and naturals written in a bar apply to that note and to later notes on the same line or space until the barline, just as when you play.</p>
-	</div>
+	</Sheet>
 {/if}
 
 <style>
@@ -453,36 +526,6 @@
 	.toast.error {
 		background: var(--bad-soft);
 	}
-	.sheet-backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgb(0 0 0 / 0.35);
-		z-index: 10;
-	}
-	.sheet {
-		position: fixed;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 11;
-		max-height: 85dvh;
-		overflow: auto;
-		background: var(--surface);
-		border-radius: 18px 18px 0 0;
-		padding: 16px 16px calc(var(--safe-bottom) + 20px);
-		max-width: 560px;
-		margin: 0 auto;
-		box-shadow: 0 -4px 24px rgb(0 0 0 / 0.15);
-	}
-	.sheet-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 8px;
-	}
-	.sheet-head h2 {
-		margin: 0;
-	}
 	.row {
 		display: flex;
 		align-items: center;
@@ -514,7 +557,39 @@
 		color: var(--ink-3);
 		font-size: 0.82rem;
 	}
-	.sheet .hint {
+	.hint {
 		margin: 12px 0 0;
+	}
+	.row > span small {
+		display: block;
+		color: var(--ink-3);
+		font-size: 0.82rem;
+	}
+	.link-row {
+		width: 100%;
+		border: 0;
+		border-bottom: 1px solid var(--line);
+		background: none;
+		text-align: left;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+	.link {
+		border: 0;
+		background: none;
+		padding: 0;
+		font: inherit;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.recent {
+		width: 100%;
+		text-align: left;
+		margin-top: 16px;
+	}
+	.recent h2 {
+		font-size: 1.05rem;
+		margin: 0 0 8px;
 	}
 </style>

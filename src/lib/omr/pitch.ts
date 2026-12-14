@@ -44,7 +44,14 @@ export function formatPitch(p: Pitch, withOctave = false): string {
 }
 
 /** Major key for each signature, from 7 flats to 7 sharps. */
-const MAJOR = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
+export const MAJOR = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
+/** Relative minor for each signature, from 7 flats to 7 sharps. */
+export const MINOR = ['A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯', 'G♯', 'D♯', 'A♯'];
+
+/** Letters a key signature changes, in the order they're written. */
+export function keyLetters(key: number): Letter[] {
+	return key >= 0 ? SHARP_ORDER.slice(0, key) : [...SHARP_ORDER].reverse().slice(0, -key);
+}
 
 export const KEYS: { value: number; label: string }[] = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7].map(
 	(n) => ({

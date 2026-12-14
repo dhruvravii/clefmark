@@ -62,6 +62,7 @@ const CASES: { name: string; clefs: string[]; key: number }[] = [
 	{ name: 'bass-melody', clefs: ['bass', 'bass'], key: -1 },
 	{ name: 'grand-staff', clefs: ['treble', 'bass', 'treble', 'bass'], key: 3 },
 	{ name: 'accidentals', clefs: ['treble', 'bass'], key: -1 },
+	{ name: 'hollow-chords', clefs: ['treble', 'bass'], key: 2 },
 	{ name: 'dense-eighths', clefs: ['treble'], key: -2 }
 ];
 

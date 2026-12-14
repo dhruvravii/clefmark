@@ -182,6 +182,8 @@ export function fillSmallHoles(bin: Binary, d: number): Binary {
 	const data = bin.data.slice();
 	const seen = new Uint8Array(width * height);
 	const queue = new Int32Array(width * height);
+	const filled: { minX: number; maxX: number; minY: number; maxY: number; pixels: Int32Array }[] = [];
+	const pockets: typeof filled = [];
 	for (let start = 0; start < data.length; start++) {
 		if (data[start] || seen[start]) continue;
 		let head = 0;
@@ -220,21 +222,46 @@ export function fillSmallHoles(bin: Binary, d: number): Binary {
 			if (x <= minX + 1) left++;
 			if (x >= maxX - 1) right++;
 		}
-		const pocket = (count: number, x: number) => count > 0.9 * h && strokeBeside(bin, x, minY, maxY) > 0.6 * d;
-		if (pocket(left, minX - 1) || pocket(right, maxX + 1)) continue;
-		for (let i = 0; i < tail; i++) data[queue[i]] = 1;
+		const pocket = (count: number, x: number, dir: -1 | 1) =>
+			count > 0.9 * h && strokeBeside(bin, x, minY, maxY, dir, d) > 0.6 * d;
+		const hole = { minX, maxX, minY, maxY, pixels: queue.slice(0, tail) };
+		if (pocket(left, minX - 1, -1) || pocket(right, maxX + 1, 1)) pockets.push(hole);
+		else filled.push(hole);
 	}
+	// A staff line through a hollow head splits its inside in two; if one half was filled, a
+	// half just across the line, within the width of one head, is the rest of the same head,
+	// even if it sits flat against the stem. (Heads are tilted, so the halves can be offset.)
+	const across = (a: typeof filled[number], b: typeof filled[number]) =>
+		Math.max(a.minY - b.maxY, b.minY - a.maxY) <= Math.max(3, 0.35 * d) &&
+		Math.abs(a.minX + a.maxX - b.minX - b.maxX) / 2 <= 0.45 * d &&
+		Math.max(a.maxX, b.maxX) - Math.min(a.minX, b.minX) <= 1.1 * d;
+	for (const p of pockets) if (filled.some((f) => across(f, p))) filled.push(p);
+	for (const f of filled) for (const i of f.pixels) data[i] = 1;
 	return { width, height, data };
 }
 
-/** How far the ink in column `x` runs past the rows [y0, y1], measured from their middle. */
-function strokeBeside(bin: Binary, x: number, y0: number, y1: number): number {
+/**
+ * How far a thin vertical stroke (a stem) in column `x` runs past the rows [y0, y1], measured
+ * from their middle; `dir` points away from the hole. 0 if the ink there is thick all along, like
+ * the wall of a whole note.
+ */
+function strokeBeside(bin: Binary, x: number, y0: number, y1: number, dir: -1 | 1, d: number): number {
 	const { width, height, data } = bin;
 	if (x < 0 || x >= width) return 0;
 	const mid = Math.round((y0 + y1) / 2);
 	let start = mid;
 	while (start > y0 && !data[start * width + x]) start--;
 	if (!data[start * width + x]) return 0;
+	// Thinnest point beside the hole: a stem (or a sharp's upright) is thin somewhere, the wall of
+	// a whole note isn't.
+	let thickness = Infinity;
+	for (let y = y0; y <= y1; y++) {
+		if (!data[y * width + x]) continue;
+		let t = 0;
+		for (let xx = x; xx >= 0 && xx < width && data[y * width + xx]; xx += dir) t++;
+		thickness = Math.min(thickness, t);
+	}
+	if (thickness > 0.35 * d) return 0;
 	let top = start;
 	let bottom = start;
 	while (top > 0 && data[(top - 1) * width + x]) top--;
