@@ -1,0 +1,16 @@
+{
+	"name": "Clefmark: learn to read sheet music",
+	"short_name": "Clefmark",
+	"description": "Open a photo or PDF of sheet music and switch between the plain notes and labelled note names.",
+	"start_url": "./",
+	"scope": "./",
+	"display": "standalone",
+	"background_color": "#f4f1ea",
+	"theme_color": "#3949ab",
+	"icons": [
+		{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+		{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+		{ "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+	]
+}
